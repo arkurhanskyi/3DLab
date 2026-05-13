@@ -329,18 +329,59 @@ body{font-family:'Nunito',sans-serif;background:var(--bg);color:var(--text);font
   .sidebar{display:none}
   .side-panel{display:none}
   .top-bar{display:flex}
-  /* bottom bar feedback on its own line */
-  .bottom-bar{padding:7px 10px}
+
+  /* App screen: flex column, fixed height, nothing overflows */
+  #screen-app{
+    height:100dvh; /* dynamic viewport height — handles mobile browser chrome */
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+
+  /* Exercise header: compact */
+  .ex-header{padding:8px 12px 6px;flex-shrink:0}
+  .ex-question{font-size:.82rem}
+  .ex-hint{font-size:.72rem}
+
+  /* Workspace: takes remaining space between header and bottom-bar */
+  .workspace{
+    flex:1;
+    min-height:0;
+    overflow:hidden;
+    flex-direction:column;
+  }
+
+  /* Canvas fills the workspace */
+  .canvas-wrap{flex:1;min-height:0}
+
+  /* Bottom bar: always visible, never pushed off screen */
+  .bottom-bar{
+    flex-shrink:0;
+    flex-wrap:wrap;
+    padding:8px 10px;
+    gap:6px;
+    /* Ensure it stays above mobile browser nav */
+    padding-bottom:max(8px, env(safe-area-inset-bottom));
+  }
+
+  /* Feedback on its own line above buttons */
   .feedback{width:100%;order:-1;flex-basis:100%}
-  .bb-btn{padding:9px 13px;font-size:.78rem}
-  /* canvas fills width */
-  .workspace{flex-direction:column}
+  .fb-msg{font-size:.78rem}
+
+  /* Buttons row */
+  .bb-btn{padding:10px 14px;font-size:.8rem;flex:1;justify-content:center}
+
+  /* Overlay drawers stay above everything */
+  .drawer-overlay{z-index:9999}
 }
 
 @media(max-width:380px){
-  .bb-btn{padding:8px 10px;font-size:.73rem}
-  .ex-question{font-size:.83rem}
+  .bb-btn{padding:9px 8px;font-size:.74rem}
+  .ex-question{font-size:.78rem}
   .res-card{padding:18px 14px}
+  .top-bar{padding:8px 8px}
+  .btn-mob{font-size:.7rem;padding:6px 8px}
 }
 </style>
 </head>
