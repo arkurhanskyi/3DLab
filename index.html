@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Графіка — Інтерактивний Тренажер</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0d0f1a;--surface:#161929;--surface2:#1e2438;--border:#2a3050;
+  --accent:#5b8dee;--accent2:#e85d8a;--accent3:#4ecdc4;--accent4:#f7c948;
+  --text:#e8eaf0;--muted:#7a84a8;--success:#43d98c;--error:#ff5f7e;
+  --r:10px;--rs:6px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:'Nunito',sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+
+/* ── SCREENS ── */
+.screen{display:none}
+.screen.active{display:flex}
+#screen-welcome{flex-direction:column;align-items:center;justify-content:center;
+  min-height:100vh;padding:32px 20px;gap:20px;text-align:center;overflow-y:auto}
+#screen-app{flex-direction:column;height:100vh;overflow:hidden}
+#screen-results{flex-direction:column;align-items:center;justify-content:center;
+  min-height:100vh;padding:24px 16px;gap:16px;overflow-y:auto}
+
+/* ── WELCOME ── */
+.hero-badge{background:linear-gradient(135deg,var(--accent),var(--accent2));
+  padding:6px 18px;border-radius:999px;font-size:12px;font-weight:800;
+  letter-spacing:1.2px;text-transform:uppercase}
+.hero-title{font-size:clamp(2rem,6vw,3.6rem);font-weight:900;line-height:1.1;
+  background:linear-gradient(135deg,#fff 0%,var(--accent) 55%,var(--accent3) 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.hero-sub{font-size:.95rem;color:var(--muted);max-width:440px;line-height:1.55}
+.hero-canvas-wrap{width:min(300px,90vw);height:200px;border-radius:var(--r);
+  overflow:hidden;border:1px solid var(--border);box-shadow:0 0 20px rgba(91,141,238,.3)}
+#hero-canvas{display:block;width:100%;height:100%}
+.name-form{display:flex;flex-direction:column;gap:10px;width:100%;max-width:340px}
+.name-form label{font-size:.8rem;font-weight:800;color:var(--muted);
+  text-transform:uppercase;letter-spacing:1px}
+.name-form input{width:100%;padding:13px 18px;background:var(--surface2);
+  border:2px solid var(--border);border-radius:var(--rs);color:var(--text);
+  font-family:'Nunito',sans-serif;font-size:1rem;font-weight:700;outline:none;
+  transition:border-color .2s,box-shadow .2s}
+.name-form input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,141,238,.2)}
+.btn-start{width:100%;padding:14px;background:linear-gradient(135deg,var(--accent),#7b6dea);
+  border:none;border-radius:var(--rs);color:#fff;font-family:'Nunito',sans-serif;
+  font-size:1rem;font-weight:800;cursor:pointer;
+  box-shadow:0 4px 16px rgba(91,141,238,.4);transition:transform .15s}
+.btn-start:hover{transform:translateY(-2px)}
+
+/* ── MOBILE TOP BAR (hidden on desktop) ── */
+.top-bar{display:none;align-items:center;gap:8px;padding:10px 12px;
+  background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;
+  min-height:48px}
+.top-logo{font-weight:900;font-size:.9rem;flex:1}
+.top-logo span{color:var(--accent)}
+.top-score{font-size:.8rem;color:var(--muted);font-weight:700;white-space:nowrap}
+.btn-mob{padding:7px 11px;background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--rs);color:var(--text);font-family:'Nunito',sans-serif;
+  font-size:.75rem;font-weight:800;cursor:pointer;white-space:nowrap;flex-shrink:0}
+
+/* ── EXERCISE HEADER ── */
+.ex-header{padding:10px 14px 8px;border-bottom:1px solid var(--border);
+  background:var(--surface);flex-shrink:0}
+.ex-num-tag{font-size:.68rem;font-weight:800;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px}
+.ex-header-row{display:flex;align-items:flex-start;gap:8px}
+.cat-badge{padding:3px 9px;border-radius:999px;font-size:.68rem;font-weight:800;
+  text-transform:uppercase;letter-spacing:.7px;flex-shrink:0;margin-top:2px}
+.cat-grid{background:rgba(91,141,238,.2);color:var(--accent)}
+.cat-transform{background:rgba(232,93,138,.2);color:var(--accent2)}
+.cat-shape{background:rgba(78,205,196,.2);color:var(--accent3)}
+.cat-material{background:rgba(247,201,72,.2);color:var(--accent4)}
+.ex-question{font-size:.9rem;font-weight:800;line-height:1.4;flex:1}
+.ex-hint{margin-top:4px;font-size:.75rem;color:var(--muted);
+  display:flex;align-items:flex-start;gap:4px;line-height:1.4}
+
+/* ── WORKSPACE ── */
+.workspace{flex:1;display:flex;overflow:hidden;min-height:0;min-width:0}
+
+/* 3D canvas */
+.canvas-wrap{flex:1;position:relative;background:#090b14;min-width:0;min-height:0}
+#main-canvas{display:block;width:100%;height:100%}
+.canvas-overlay{position:absolute;inset:0;pointer-events:none;
+  display:flex;flex-direction:column;justify-content:space-between;padding:8px}
+.axis-row{display:flex;gap:5px;flex-wrap:wrap}
+.axis-badge{padding:2px 6px;border-radius:4px;font-size:.62rem;font-weight:800}
+.ax-x{background:rgba(255,80,80,.25);color:#ff6060}
+.ax-y{background:rgba(80,255,80,.25);color:#60ff60}
+.ax-z{background:rgba(80,120,255,.25);color:#6090ff}
+.cam-hint{align-self:flex-end;font-size:.6rem;color:rgba(255,255,255,.25);
+  background:rgba(0,0,0,.4);padding:3px 7px;border-radius:4px;text-align:right;
+  max-width:200px;line-height:1.4}
+
+/* ── LEFT SIDEBAR (exercise list, desktop) ── */
+.sidebar{width:220px;min-width:220px;background:var(--surface);
+  border-right:1px solid var(--border);display:flex;flex-direction:column;
+  overflow:hidden;min-height:0}
+.sb-head{padding:12px 12px 8px;border-bottom:1px solid var(--border);flex-shrink:0}
+.sb-logo{font-weight:900;font-size:.85rem;margin-bottom:6px}
+.sb-logo span{color:var(--accent)}
+.sb-chip{display:flex;align-items:center;gap:7px;padding:7px 9px;
+  background:var(--surface2);border-radius:var(--rs)}
+.sb-avatar{width:28px;height:28px;border-radius:50%;flex-shrink:0;
+  background:linear-gradient(135deg,var(--accent),var(--accent2));
+  display:flex;align-items:center;justify-content:center;font-weight:900;font-size:.8rem}
+.sb-name{font-weight:700;font-size:.8rem}
+.sb-score-txt{font-size:.68rem;color:var(--muted)}
+.prog-wrap{margin-top:6px;height:4px;background:var(--surface2);
+  border-radius:999px;overflow:hidden}
+.prog-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent3));
+  border-radius:999px;transition:width .4s ease}
+.prog-lbl{font-size:.65rem;color:var(--muted);margin-top:3px;
+  display:flex;justify-content:space-between}
+.ex-list{flex:1;min-height:0;overflow-y:scroll;padding:6px;display:flex;flex-direction:column;gap:2px}
+.ex-list::-webkit-scrollbar{width:5px}
+.ex-list::-webkit-scrollbar-track{background:var(--surface)}
+.ex-list::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.ex-list::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+.sb-foot{padding:8px;border-top:1px solid var(--border);flex-shrink:0}
+.btn-res{width:100%;padding:9px;background:linear-gradient(135deg,var(--accent4),#f09a20);
+  border:none;border-radius:var(--rs);color:#1a1200;font-family:'Nunito',sans-serif;
+  font-weight:800;font-size:.8rem;cursor:pointer;display:none;transition:opacity .2s}
+.btn-res:hover{opacity:.9}
+
+/* exercise list items */
+.ex-item{display:flex;align-items:center;gap:7px;padding:7px 8px;
+  border-radius:var(--rs);cursor:pointer;transition:background .15s;
+  border:1px solid transparent}
+.ex-item:hover{background:var(--surface2)}
+.ex-item.active{background:rgba(91,141,238,.12);border-color:rgba(91,141,238,.35)}
+.ex-num{width:22px;height:22px;border-radius:50%;display:flex;
+  align-items:center;justify-content:center;font-size:.68rem;font-weight:800;
+  flex-shrink:0;background:var(--surface2);color:var(--muted);border:1px solid var(--border)}
+.ex-item.done .ex-num{background:var(--success);color:#fff;border-color:var(--success)}
+.ex-item.active:not(.done):not(.xfail) .ex-num{background:var(--accent);color:#fff;border-color:var(--accent)}
+.ex-item.xfail .ex-num{background:var(--error);color:#fff;border-color:var(--error)}
+.ex-info{flex:1;overflow:hidden}
+.ex-ititle{font-size:.73rem;font-weight:700;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.ex-itype{font-size:.62rem;color:var(--muted)}
+.ex-ist{font-size:.8rem;flex-shrink:0}
+
+/* ── RIGHT CONTROLS PANEL (desktop) ── */
+.side-panel{width:240px;min-width:240px;background:var(--surface);
+  border-left:1px solid var(--border);display:flex;flex-direction:column;
+  overflow:hidden}
+
+/* Tab bar */
+.tab-bar{display:flex;flex-shrink:0;border-bottom:1px solid var(--border);
+  background:var(--surface)}
+.tab-btn{flex:1;padding:9px 4px;background:none;border:none;
+  font-family:'Nunito',sans-serif;font-size:.65rem;font-weight:800;
+  color:var(--muted);cursor:pointer;transition:color .15s,background .15s;
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab-btn:hover{color:var(--text);background:var(--surface2)}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-icon{font-size:1rem}
+
+/* Tab content area — THIS IS THE SCROLLABLE PART */
+.tab-content{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.tab-content::-webkit-scrollbar{width:6px}
+.tab-content::-webkit-scrollbar-track{background:var(--surface)}
+.tab-content::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+.tab-content::-webkit-scrollbar-thumb:hover{background:var(--accent)}
+
+/* Tab panes */
+.tab-pane{display:none;flex-direction:column;gap:8px}
+.tab-pane.active{display:flex}
+
+/* drawer body also needs flex column for panes */
+.drawer-body{flex:1;overflow-y:auto;padding:10px;display:flex;flex-direction:column}
+
+/* Section label inside tab */
+.sec-label{font-size:.62rem;font-weight:800;color:var(--muted);
+  text-transform:uppercase;letter-spacing:1px;padding:2px 0}
+
+/* sliders */
+.slider-row{display:flex;align-items:center;gap:8px;padding:5px 0}
+.sl-lbl{font-size:.72rem;font-weight:800;width:12px;flex-shrink:0}
+.sl-lbl.cx{color:#ff6060}.sl-lbl.cy{color:#60ff60}.sl-lbl.cz{color:#6090ff}
+.slider-row input[type=range]{flex:1;-webkit-appearance:none;height:4px;
+  border-radius:4px;background:var(--border);outline:none;cursor:pointer;min-width:0}
+.slider-row input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;
+  width:15px;height:15px;border-radius:50%;cursor:pointer}
+.slider-row input.ix::-webkit-slider-thumb{background:#ff6060}
+.slider-row input.iy::-webkit-slider-thumb{background:#60ff60}
+.slider-row input.iz::-webkit-slider-thumb{background:#6090ff}
+.sl-val{font-size:.7rem;font-weight:800;width:36px;text-align:right;
+  flex-shrink:0;font-variant-numeric:tabular-nums;color:var(--text)}
+
+/* slider group box */
+.slider-group{background:var(--surface2);border:1px solid var(--border);
+  border-radius:var(--rs);padding:8px 10px;display:flex;flex-direction:column;gap:4px}
+.slider-group-title{font-size:.62rem;font-weight:800;color:var(--muted);
+  text-transform:uppercase;letter-spacing:.8px;margin-bottom:2px}
+
+/* shapes */
+.shape-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.shape-btn{padding:8px 4px;background:var(--bg);border:1.5px solid var(--border);
+  border-radius:var(--rs);color:var(--muted);font-family:'Nunito',sans-serif;
+  font-size:.68rem;font-weight:700;cursor:pointer;transition:all .15s;
+  display:flex;flex-direction:column;align-items:center;gap:3px}
+.shape-btn:hover{border-color:var(--accent);color:var(--accent)}
+.shape-btn.selected{border-color:var(--accent);background:rgba(91,141,238,.15);color:var(--accent)}
+.shape-btn .si{font-size:1.2rem}
+
+/* colors */
+.color-pal{display:flex;gap:6px;flex-wrap:wrap}
+.cdot{width:26px;height:26px;border-radius:50%;cursor:pointer;
+  border:2px solid transparent;transition:transform .15s,border-color .15s;flex-shrink:0}
+.cdot:hover{transform:scale(1.15)}
+.cdot.selected{border-color:#fff;transform:scale(1.12)}
+
+/* toggles */
+.tog-row{display:flex;align-items:center;justify-content:space-between;
+  padding:8px 10px;border-bottom:1px solid var(--border);
+  background:var(--surface2)}
+.tog-row:first-child{border-radius:var(--rs) var(--rs) 0 0}
+.tog-row:last-child{border-bottom:none;border-radius:0 0 var(--rs) var(--rs)}
+.tog-group{border:1px solid var(--border);border-radius:var(--rs);overflow:hidden}
+.tog-lbl{font-size:.78rem;font-weight:700;color:var(--muted)}
+.toggle{position:relative;width:36px;height:20px;flex-shrink:0}
+.toggle input{opacity:0;width:0;height:0}
+.tog-track{position:absolute;inset:0;background:var(--border);
+  border-radius:999px;cursor:pointer;transition:background .2s}
+.toggle input:checked+.tog-track{background:var(--accent)}
+.tog-track::after{content:'';position:absolute;left:3px;top:3px;
+  width:14px;height:14px;background:#fff;border-radius:50%;transition:transform .2s}
+.toggle input:checked+.tog-track::after{transform:translateX(16px)}
+
+/* ── BOTTOM BAR ── */
+.bottom-bar{padding:9px 12px;border-top:1px solid var(--border);
+  background:var(--surface);display:flex;align-items:center;
+  gap:7px;flex-shrink:0;flex-wrap:wrap}
+.feedback{flex:1;min-width:0}
+.fb-msg{padding:7px 12px;border-radius:var(--rs);font-size:.8rem;font-weight:700;
+  display:none;align-items:center;gap:6px;line-height:1.3;word-break:break-word}
+.fb-msg.ok{background:rgba(67,217,140,.15);color:var(--success);
+  border:1px solid rgba(67,217,140,.3);display:flex}
+.fb-msg.err{background:rgba(255,95,126,.15);color:var(--error);
+  border:1px solid rgba(255,95,126,.3);display:flex}
+.bb-btn{padding:9px 16px;border:none;border-radius:var(--rs);
+  font-family:'Nunito',sans-serif;font-size:.82rem;font-weight:800;
+  cursor:pointer;display:flex;align-items:center;gap:5px;
+  transition:transform .15s,opacity .2s;flex-shrink:0;white-space:nowrap}
+.bb-btn:hover{transform:translateY(-1px)}
+.btn-reset{background:var(--surface2);border:1px solid var(--border);color:var(--muted)}
+.btn-reset:hover{border-color:var(--accent2);color:var(--accent2)}
+.btn-check{background:linear-gradient(135deg,var(--success),#20c070);color:#fff;
+  box-shadow:0 3px 10px rgba(67,217,140,.3)}
+.btn-next{background:linear-gradient(135deg,var(--accent),#7b6dea);color:#fff;
+  box-shadow:0 3px 10px rgba(91,141,238,.3);display:none}
+.btn-next.show{display:flex}
+
+/* ── RESULTS ── */
+.res-card{background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:24px 28px;max-width:500px;width:100%;
+  box-shadow:0 8px 32px rgba(0,0,0,.4);text-align:center}
+.res-stars{font-size:2.2rem;margin-bottom:5px}
+.res-title{font-size:1.7rem;font-weight:900;
+  background:linear-gradient(135deg,var(--accent4),var(--accent2));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:2px}
+.res-student{color:var(--muted);font-size:.85rem;margin-bottom:16px}
+.score-ring-wrap{display:flex;justify-content:center;margin-bottom:16px}
+.score-ring{width:110px;height:110px;position:relative}
+.score-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.score-ring-txt{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center}
+.score-pct{font-size:1.6rem;font-weight:900}
+.score-lbl{font-size:.62rem;color:var(--muted);font-weight:700}
+.res-breakdown{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-bottom:16px}
+.bk-item{background:var(--surface2);border-radius:var(--rs);
+  padding:10px 6px;border:1px solid var(--border)}
+.bk-val{font-size:1.4rem;font-weight:900}
+.bk-lbl{font-size:.62rem;color:var(--muted);font-weight:700;
+  text-transform:uppercase;letter-spacing:.6px;margin-top:2px}
+.grade-badge{display:inline-block;padding:5px 16px;border-radius:999px;
+  font-size:.9rem;font-weight:900;margin-bottom:12px}
+.grade-A{background:rgba(67,217,140,.2);color:var(--success)}
+.grade-B{background:rgba(91,141,238,.2);color:var(--accent)}
+.grade-C{background:rgba(247,201,72,.2);color:var(--accent4)}
+.grade-D{background:rgba(255,95,126,.2);color:var(--error)}
+.ex-sum-list{display:flex;flex-direction:column;gap:3px;text-align:left;
+  margin-bottom:16px;max-height:150px;overflow-y:auto}
+.ex-sum-item{display:flex;align-items:flex-start;gap:7px;padding:5px 9px;
+  border-radius:var(--rs);font-size:.74rem;line-height:1.4}
+.ex-sum-item.ok{background:rgba(67,217,140,.08)}
+.ex-sum-item.fail{background:rgba(255,95,126,.08)}
+.btn-restart{padding:11px 26px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  border:none;border-radius:var(--rs);color:#fff;font-family:'Nunito',sans-serif;
+  font-size:.9rem;font-weight:800;cursor:pointer;
+  box-shadow:0 4px 14px rgba(91,141,238,.4);transition:transform .15s}
+.btn-restart:hover{transform:translateY(-2px)}
+
+/* ── MOBILE DRAWERS ── */
+.drawer-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);
+  z-index:200;backdrop-filter:blur(3px)}
+.drawer-overlay.open{display:block}
+.drawer{position:fixed;bottom:0;left:0;right:0;background:var(--surface);
+  border-top:2px solid var(--border);border-radius:16px 16px 0 0;
+  max-height:78vh;display:flex;flex-direction:column;overflow:hidden;
+  transform:translateY(100%);transition:transform .3s cubic-bezier(.4,0,.2,1);z-index:201}
+.drawer.open{transform:translateY(0)}
+.drawer-handle{width:38px;height:4px;background:var(--border);
+  border-radius:999px;margin:10px auto 5px;flex-shrink:0}
+.drawer-title-bar{padding:0 16px 9px;font-size:.8rem;font-weight:800;
+  color:var(--muted);text-transform:uppercase;letter-spacing:.9px;
+  border-bottom:1px solid var(--border);flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between}
+.drawer-close{background:none;border:none;color:var(--muted);
+  font-size:1.1rem;cursor:pointer;padding:0 0 0 8px}
+.drawer-body{flex:1;overflow-y:auto;padding:10px}
+.drawer-body::-webkit-scrollbar{width:3px}
+.drawer-body::-webkit-scrollbar-thumb{background:var(--border)}
+
+/* ── RESPONSIVE ── */
+@media(max-width:960px){
+  .sidebar{width:190px;min-width:190px}
+  .side-panel{width:220px;min-width:220px}
+}
+
+/* On tablet/mobile: hide sidebars, show top bar + drawers */
+@media(max-width:700px){
+  .sidebar{display:none}
+  .side-panel{display:none}
+  .top-bar{display:flex}
+  /* bottom bar feedback on its own line */
+  .bottom-bar{padding:7px 10px}
+  .feedback{width:100%;order:-1;flex-basis:100%}
+  .bb-btn{padding:9px 13px;font-size:.78rem}
+  /* canvas fills width */
+  .workspace{flex-direction:column}
+}
+
+@media(max-width:380px){
+  .bb-btn{padding:8px 10px;font-size:.73rem}
+  .ex-question{font-size:.83rem}
+  .res-card{padding:18px 14px}
+}
+</style>
+</head>
+<body>
+
+<!-- ════ WELCOME ════ -->
+<div id="screen-welcome" class="screen active">
+  <div class="hero-badge">🎮 Інтерактивний тренажер</div>
+  <h1 class="hero-title">3D Графіка<br>для школярів</h1>
+  <p class="hero-sub">Вчися розміщувати фігури в просторі, керувати сіткою та виконувати трансформації у тривимірному середовищі!</p>
+  <div class="hero-canvas-wrap"><canvas id="hero-canvas"></canvas></div>
+  <div class="name-form">
+    <label for="name-inp">Твоє ім'я</label>
+    <input id="name-inp" type="text" placeholder="Введи своє ім'я..." autocomplete="off" maxlength="30">
+    <button class="btn-start" id="btn-start">🚀 Розпочати тренування</button>
+  </div>
+</div>
+
+<!-- ════ APP ════ -->
+<div id="screen-app" class="screen">
+
+  <!-- mobile top bar -->
+  <div class="top-bar">
+    <div class="top-logo">3D<span>Lab</span></div>
+    <div class="top-score" id="mob-score">0/15</div>
+    <button class="btn-mob" id="btn-mob-list">📋 Вправи</button>
+    <button class="btn-mob" id="btn-mob-ctrl">🎛 Панель</button>
+  </div>
+
+  <!-- exercise header -->
+  <div class="ex-header">
+    <div class="ex-num-tag" id="ex-num-tag">Вправа 1 з 15</div>
+    <div class="ex-header-row">
+      <div class="cat-badge cat-grid" id="cat-badge">Сітка</div>
+      <div style="flex:1">
+        <div class="ex-question" id="ex-question">Завантаження...</div>
+        <div class="ex-hint"><span>💡</span><span id="ex-hint-txt">Підказка</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- workspace: sidebar | canvas | controls -->
+  <div class="workspace">
+
+    <!-- left sidebar -->
+    <aside class="sidebar">
+      <div class="sb-head">
+        <div class="sb-logo">3D<span>Lab</span> · Тренажер</div>
+        <div class="sb-chip">
+          <div class="sb-avatar" id="sb-avatar">У</div>
+          <div>
+            <div class="sb-name" id="sb-name">Учень</div>
+            <div class="sb-score-txt" id="sb-score-txt">0/15 вірно</div>
+          </div>
+        </div>
+        <div class="prog-wrap"><div class="prog-fill" id="prog-fill" style="width:0%"></div></div>
+        <div class="prog-lbl"><span>Прогрес</span><span id="prog-pct">0%</span></div>
+      </div>
+      <div class="ex-list" id="ex-list-d"></div>
+      <div class="sb-foot">
+        <button class="btn-res" id="btn-res-desk">🏆 Результати</button>
+      </div>
+    </aside>
+
+    <!-- 3D canvas -->
+    <div class="canvas-wrap">
+      <canvas id="main-canvas"></canvas>
+      <div class="canvas-overlay">
+        <div class="axis-row">
+          <span class="axis-badge ax-x">X — Червона</span>
+          <span class="axis-badge ax-y">Y — Зелена</span>
+          <span class="axis-badge ax-z">Z — Синя</span>
+        </div>
+        <div class="cam-hint">Ліва кнопка — обертати · Колесо — зум · Права — переміщати</div>
+      </div>
+    </div>
+
+    <!-- right controls — tabbed panel -->
+    <div class="side-panel" id="side-panel">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="shape"><span class="tab-icon">🔷</span>Фігура</button>
+        <button class="tab-btn" data-tab="pos"><span class="tab-icon">📍</span>Позиція</button>
+        <button class="tab-btn" data-tab="mat"><span class="tab-icon">🎨</span>Матеріал</button>
+        <button class="tab-btn" data-tab="grid"><span class="tab-icon">🟦</span>Сітка</button>
+      </div>
+      <div class="tab-content" id="ctrl-d">
+        <!-- pane: shape -->
+        <div class="tab-pane active" data-pane="shape">
+          <div class="sec-label">Тип фігури</div>
+          <div class="shape-grid" id="shape-grid-ctrl"></div>
+        </div>
+        <!-- pane: position + scale + rotation -->
+        <div class="tab-pane" data-pane="pos">
+          <div class="slider-group">
+            <div class="slider-group-title">Позиція</div>
+            <div class="slider-row"><span class="sl-lbl cx">X</span><input type="range" class="ix" data-k="pos-x" min="-5" max="5" step="0.5" value="0"><span class="sl-val" data-sv="pos-x">0</span></div>
+            <div class="slider-row"><span class="sl-lbl cy">Y</span><input type="range" class="iy" data-k="pos-y" min="-5" max="5" step="0.5" value="0"><span class="sl-val" data-sv="pos-y">0</span></div>
+            <div class="slider-row"><span class="sl-lbl cz">Z</span><input type="range" class="iz" data-k="pos-z" min="-5" max="5" step="0.5" value="0"><span class="sl-val" data-sv="pos-z">0</span></div>
+          </div>
+          <div class="slider-group">
+            <div class="slider-group-title">Масштаб</div>
+            <div class="slider-row"><span class="sl-lbl cx">X</span><input type="range" class="ix" data-k="sc-x" min="0.1" max="4" step="0.1" value="1"><span class="sl-val" data-sv="sc-x">1.0</span></div>
+            <div class="slider-row"><span class="sl-lbl cy">Y</span><input type="range" class="iy" data-k="sc-y" min="0.1" max="4" step="0.1" value="1"><span class="sl-val" data-sv="sc-y">1.0</span></div>
+            <div class="slider-row"><span class="sl-lbl cz">Z</span><input type="range" class="iz" data-k="sc-z" min="0.1" max="4" step="0.1" value="1"><span class="sl-val" data-sv="sc-z">1.0</span></div>
+          </div>
+          <div class="slider-group">
+            <div class="slider-group-title">Обертання (°)</div>
+            <div class="slider-row"><span class="sl-lbl cx">X</span><input type="range" class="ix" data-k="rot-x" min="-180" max="180" step="5" value="0"><span class="sl-val" data-sv="rot-x">0°</span></div>
+            <div class="slider-row"><span class="sl-lbl cy">Y</span><input type="range" class="iy" data-k="rot-y" min="-180" max="180" step="5" value="0"><span class="sl-val" data-sv="rot-y">0°</span></div>
+            <div class="slider-row"><span class="sl-lbl cz">Z</span><input type="range" class="iz" data-k="rot-z" min="-180" max="180" step="5" value="0"><span class="sl-val" data-sv="rot-z">0°</span></div>
+          </div>
+        </div>
+        <!-- pane: color -->
+        <div class="tab-pane" data-pane="mat">
+          <div class="sec-label">Колір фігури</div>
+          <div class="color-pal" id="color-pal-ctrl"></div>
+        </div>
+        <!-- pane: grid/axes/wire -->
+        <div class="tab-pane" data-pane="grid">
+          <div class="sec-label">Відображення</div>
+          <div class="tog-group">
+            <div class="tog-row"><span class="tog-lbl">Показати сітку</span><label class="toggle"><input type="checkbox" data-k="tog-grid" checked><span class="tog-track"></span></label></div>
+            <div class="tog-row"><span class="tog-lbl">Показати осі</span><label class="toggle"><input type="checkbox" data-k="tog-axes" checked><span class="tog-track"></span></label></div>
+            <div class="tog-row"><span class="tog-lbl">Каркасний режим</span><label class="toggle"><input type="checkbox" data-k="tog-wire"><span class="tog-track"></span></label></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- bottom bar -->
+  <div class="bottom-bar">
+    <div class="feedback"><div class="fb-msg" id="fb-msg"></div></div>
+    <button class="bb-btn btn-reset" id="btn-reset">↺ Скинути</button>
+    <button class="bb-btn btn-check" id="btn-check">✓ Перевірити</button>
+    <button class="bb-btn btn-next" id="btn-next">Далі →</button>
+  </div>
+
+</div>
+
+<!-- ════ RESULTS ════ -->
+<div id="screen-results" class="screen">
+  <div class="res-card">
+    <div class="res-stars" id="res-stars">⭐⭐⭐</div>
+    <div class="res-title">Результати!</div>
+    <div class="res-student" id="res-student"></div>
+    <div class="score-ring-wrap">
+      <div class="score-ring">
+        <svg viewBox="0 0 110 110" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="55" cy="55" r="44" fill="none" stroke="#2a3050" stroke-width="9"/>
+          <circle cx="55" cy="55" r="44" fill="none" stroke="url(#sg)" stroke-width="9"
+            stroke-dasharray="276.46" id="score-arc" stroke-dashoffset="276.46" stroke-linecap="round"/>
+          <defs>
+            <linearGradient id="sg" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" style="stop-color:#5b8dee"/>
+              <stop offset="100%" style="stop-color:#43d98c"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="score-ring-txt">
+          <div class="score-pct" id="res-pct">0%</div>
+          <div class="score-lbl">БАЛІВ</div>
+        </div>
+      </div>
+    </div>
+    <div class="res-breakdown">
+      <div class="bk-item"><div class="bk-val" id="res-ok" style="color:var(--success)">0</div><div class="bk-lbl">✓ Вірно</div></div>
+      <div class="bk-item"><div class="bk-val" id="res-fail" style="color:var(--error)">0</div><div class="bk-lbl">✗ Помилки</div></div>
+      <div class="bk-item"><div class="bk-val" id="res-skip" style="color:var(--muted)">0</div><div class="bk-lbl">— Пропуск</div></div>
+    </div>
+    <div class="grade-badge grade-A" id="res-grade">Відмінно!</div>
+    <div class="ex-sum-list" id="ex-sum-list"></div>
+    <button class="btn-restart" id="btn-restart">🔄 Пройти ще раз</button>
+  </div>
+</div>
+
+<!-- ════ MOBILE DRAWERS ════ -->
+<div class="drawer-overlay" id="ov-list">
+  <div class="drawer" id="dr-list">
+    <div class="drawer-handle"></div>
+    <div class="drawer-title-bar">
+      <span>Список вправ</span>
+      <button class="drawer-close" data-close="ov-list">✕</button>
+    </div>
+    <div class="drawer-body"><div id="ex-list-m"></div></div>
+  </div>
+</div>
+
+<div class="drawer-overlay" id="ov-ctrl">
+  <div class="drawer" id="dr-ctrl">
+    <div class="drawer-handle"></div>
+    <div class="drawer-title-bar">
+      <span>Панель керування</span>
+      <button class="drawer-close" data-close="ov-ctrl">✕</button>
+    </div>
+    <!-- mobile tab bar -->
+    <div class="tab-bar" style="flex-shrink:0">
+      <button class="tab-btn active" data-tab-m="shape"><span class="tab-icon">🔷</span>Фігура</button>
+      <button class="tab-btn" data-tab-m="pos"><span class="tab-icon">📍</span>Позиція</button>
+      <button class="tab-btn" data-tab-m="mat"><span class="tab-icon">🎨</span>Матеріал</button>
+      <button class="tab-btn" data-tab-m="grid"><span class="tab-icon">🟦</span>Сітка</button>
+    </div>
+    <div class="drawer-body" id="ctrl-m">
+      <!-- pane: shape -->
+      <div class="tab-pane active" data-pane-m="shape">
+        <div class="sec-label" style="margin-bottom:8px">Тип фігури</div>
+        <div class="shape-grid" id="shape-grid-ctrl-m"></div>
+      </div>
+      <!-- pane: transforms -->
+      <div class="tab-pane" data-pane-m="pos" style="gap:10px">
+        <div class="slider-group">
+          <div class="slider-group-title">Позиція</div>
+          <div class="slider-row"><span class="sl-lbl cx">X</span><input type="range" class="ix" data-k="pos-x" min="-5" max="5" step="0.5" value="0"><span class="sl-val" data-sv="pos-x">0</span></div>
+          <div class="slider-row"><span class="sl-lbl cy">Y</span><input type="range" class="iy" data-k="pos-y" min="-5" max="5" step="0.5" value="0"><span class="sl-val" data-sv="pos-y">0</span></div>
+          <div class="slider-row"><span class="sl-lbl cz">Z</span><input type="range" class="iz" data-k="pos-z" min="-5" max="5" step="0.5" value="0"><span class="sl-val" data-sv="pos-z">0</span></div>
+        </div>
+        <div class="slider-group">
+          <div class="slider-group-title">Масштаб</div>
+          <div class="slider-row"><span class="sl-lbl cx">X</span><input type="range" class="ix" data-k="sc-x" min="0.1" max="4" step="0.1" value="1"><span class="sl-val" data-sv="sc-x">1.0</span></div>
+          <div class="slider-row"><span class="sl-lbl cy">Y</span><input type="range" class="iy" data-k="sc-y" min="0.1" max="4" step="0.1" value="1"><span class="sl-val" data-sv="sc-y">1.0</span></div>
+          <div class="slider-row"><span class="sl-lbl cz">Z</span><input type="range" class="iz" data-k="sc-z" min="0.1" max="4" step="0.1" value="1"><span class="sl-val" data-sv="sc-z">1.0</span></div>
+        </div>
+        <div class="slider-group">
+          <div class="slider-group-title">Обертання (°)</div>
+          <div class="slider-row"><span class="sl-lbl cx">X</span><input type="range" class="ix" data-k="rot-x" min="-180" max="180" step="5" value="0"><span class="sl-val" data-sv="rot-x">0°</span></div>
+          <div class="slider-row"><span class="sl-lbl cy">Y</span><input type="range" class="iy" data-k="rot-y" min="-180" max="180" step="5" value="0"><span class="sl-val" data-sv="rot-y">0°</span></div>
+          <div class="slider-row"><span class="sl-lbl cz">Z</span><input type="range" class="iz" data-k="rot-z" min="-180" max="180" step="5" value="0"><span class="sl-val" data-sv="rot-z">0°</span></div>
+        </div>
+      </div>
+      <!-- pane: color -->
+      <div class="tab-pane" data-pane-m="mat">
+        <div class="sec-label" style="margin-bottom:8px">Колір фігури</div>
+        <div class="color-pal" id="color-pal-ctrl-m"></div>
+      </div>
+      <!-- pane: grid -->
+      <div class="tab-pane" data-pane-m="grid">
+        <div class="sec-label" style="margin-bottom:8px">Відображення</div>
+        <div class="tog-group">
+          <div class="tog-row"><span class="tog-lbl">Показати сітку</span><label class="toggle"><input type="checkbox" data-k="tog-grid" checked><span class="tog-track"></span></label></div>
+          <div class="tog-row"><span class="tog-lbl">Показати осі</span><label class="toggle"><input type="checkbox" data-k="tog-axes" checked><span class="tog-track"></span></label></div>
+          <div class="tog-row"><span class="tog-lbl">Каркасний режим</span><label class="toggle"><input type="checkbox" data-k="tog-wire"><span class="tog-track"></span></label></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════════
+const TOTAL=15;
+const COLORS=['#5b8dee','#e85d8a','#4ecdc4','#f7c948','#ff6060',
+              '#60ff60','#a77df8','#ff9640','#ffffff','#404060'];
+const CNAMES={'#5b8dee':'синій','#e85d8a':'рожевий','#4ecdc4':'бірюзовий',
+  '#f7c948':'жовтий','#ff6060':'червоний','#60ff60':'зелений',
+  '#a77df8':'фіолетовий','#ff9640':'помаранчевий','#ffffff':'білий','#404060':'темно-синій'};
+const SHAPES=[
+  {id:'box',     label:'Куб',     icon:'⬛',make:()=>new THREE.BoxGeometry(1,1,1)},
+  {id:'sphere',  label:'Сфера',   icon:'🔵',make:()=>new THREE.SphereGeometry(0.6,32,32)},
+  {id:'cylinder',label:'Циліндр',icon:'🔶',make:()=>new THREE.CylinderGeometry(0.5,0.5,1.2,32)},
+  {id:'cone',    label:'Конус',   icon:'🔺',make:()=>new THREE.ConeGeometry(0.6,1.4,32)},
+  {id:'torus',   label:'Тор',     icon:'⭕',make:()=>new THREE.TorusGeometry(0.6,0.2,16,50)},
+  {id:'dodeca',  label:'Додека',  icon:'💎',make:()=>new THREE.DodecahedronGeometry(0.7)},
+];
+
+// ═══════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════
+let studentName='', exercises=[], results={}, currentIdx=0, answered=false;
+
+// Three
+let heroScene,heroCamera,heroRenderer,heroAnimId;
+let scene,camera,renderer,gridHelper,axesHelper,mainMesh,animId;
+let isDrag=false,isRight=false,prevM={x:0,y:0};
+let camTheta=0.6,camPhi=Math.PI/4,camRadius=12,camTarget=new THREE.Vector3();
+
+// Controls logical state (single source of truth)
+const S={
+  'pos-x':0,'pos-y':0,'pos-z':0,
+  'sc-x':1,'sc-y':1,'sc-z':1,
+  'rot-x':0,'rot-y':0,'rot-z':0,
+  'tog-grid':true,'tog-axes':true,'tog-wire':false,
+  shape:'box',color:'#5b8dee'
+};
+
+// ═══════════════════════════════════════════
+//  HELPERS
+// ═══════════════════════════════════════════
+function rnd(arr){return arr[Math.floor(Math.random()*arr.length)]}
+function rndInt(a,b){return Math.round(Math.random()*(b-a))+a}
+function shapeLabel(id){return SHAPES.find(s=>s.id===id)?.label||id}
+
+// ═══════════════════════════════════════════
+//  EXERCISE TEMPLATES
+// ═══════════════════════════════════════════
+const TMPL=[
+  // grid
+  {cat:'grid',catLabel:'Сітка',g(){const on=rnd([true,false]);return{
+    q:`${on?'Увімкни':'Вимкни'} відображення сітки (Grid).`,
+    hint:'Перемикач «Показати сітку» в панелі керування.',
+    type:'grid',target:{v:on}}}},
+  {cat:'grid',catLabel:'Осі',g(){const on=rnd([true,false]);return{
+    q:`${on?'Увімкни':'Вимкни'} відображення осей X, Y, Z.`,
+    hint:'Перемикач «Показати осі» в панелі керування.',
+    type:'axes',target:{v:on}}}},
+  {cat:'grid',catLabel:'Каркас',g(){const on=rnd([true,false]);return{
+    q:`${on?'Увімкни':'Вимкни'} каркасний режим (Wireframe).`,
+    hint:'Перемикач «Каркасний режим» в панелі керування.',
+    type:'wire',target:{v:on}}}},
+  // shape
+  {cat:'shape',catLabel:'Фігури',g(){const s=rnd(SHAPES);return{
+    q:`Встанови тип фігури «${s.label}» ${s.icon}.`,
+    hint:'Обери потрібну фігуру у блоці «Тип фігури».',
+    type:'shape',target:{shape:s.id}}}},
+  {cat:'shape',catLabel:'Фігури',g(){let s1=rnd(SHAPES),s2=rnd(SHAPES);while(s2.id===s1.id)s2=rnd(SHAPES);return{
+    q:`Заміни фігуру на «${s2.label}» ${s2.icon}.`,
+    hint:`Обери ${s2.label} у блоці «Тип фігури».`,
+    type:'shape',target:{shape:s2.id}}}},
+  // position
+  {cat:'transform',catLabel:'Позиція',g(){const x=rndInt(-4,4),y=rndInt(0,4),z=rndInt(-4,4);return{
+    q:`Переміс фігуру у позицію X=${x}, Y=${y}, Z=${z}.`,
+    hint:'Використовуй повзунки «Позиція» для кожної осі.',
+    type:'position',target:{px:x,py:y,pz:z}}}},
+  {cat:'transform',catLabel:'Позиція',g(){const ax=rnd(['X','Y','Z']),v=rndInt(-4,4);return{
+    q:`Переміс фігуру по осі ${ax} на значення ${v}.`,
+    hint:`Рухай повзунок «${ax}» у блоці «Позиція».`,
+    type:'pos1',target:{axis:ax,val:v}}}},
+  {cat:'transform',catLabel:'Позиція',g(){const x=rndInt(-3,3),y=rndInt(1,4),z=rndInt(-3,3);return{
+    q:`Підніми фігуру: X=${x}, Y=${y}, Z=${z}. Значення Y — висота.`,
+    hint:'Встанови значення Y > 0, щоб підняти фігуру над сіткою.',
+    type:'position',target:{px:x,py:y,pz:z}}}},
+  // scale
+  {cat:'transform',catLabel:'Масштаб',g(){const v=rnd([0.5,1.5,2,2.5,3]);return{
+    q:`Рівномірно масштабуй фігуру до ${v} по всіх осях.`,
+    hint:'Встанови X=Y=Z у блоці «Масштаб».',
+    type:'scale',target:{sx:v,sy:v,sz:v}}}},
+  {cat:'transform',catLabel:'Масштаб',g(){const sx=rnd([0.5,1,1.5,2,3]),sy=rnd([0.5,1,1.5,2,3]),sz=rnd([0.5,1,1.5,2,3]);return{
+    q:`Масштабуй фігуру: X=${sx}, Y=${sy}, Z=${sz}.`,
+    hint:'Встанови окремі значення у блоці «Масштаб».',
+    type:'scale',target:{sx,sy,sz}}}},
+  // rotation
+  {cat:'transform',catLabel:'Обертання',g(){const ax=rnd(['X','Y','Z']),deg=rnd([-90,-45,45,90,135,180]);return{
+    q:`Оберни фігуру навколо осі ${ax} на ${deg}°.`,
+    hint:`Рухай повзунок «${ax}» у блоці «Обертання».`,
+    type:'rot1',target:{axis:ax,deg}}}},
+  {cat:'transform',catLabel:'Обертання',g(){const rx=rnd([0,45,90,-45,-90]),ry=rnd([0,45,90,135,180]),rz=rnd([0,45,-45]);return{
+    q:`Задай обертання: X=${rx}°, Y=${ry}°, Z=${rz}°.`,
+    hint:'Встанови значення всіх трьох повзунків обертання.',
+    type:'rot3',target:{rx,ry,rz}}}},
+  // color
+  {cat:'material',catLabel:'Матеріал',g(){const c=rnd(COLORS);return{
+    q:`Зміни колір фігури на ${CNAMES[c]||'обраний'}.`,
+    hint:'Обери колір у палітрі «Колір» в панелі керування.',
+    type:'color',target:{color:c}}}},
+  // combined
+  {cat:'transform',catLabel:'Комбіноване',g(){const s=rnd(SHAPES),x=rndInt(-3,3),y=rndInt(0,3),z=rndInt(-3,3),c=rnd(COLORS);return{
+    q:`Встанови «${s.label}» у позицію (${x},${y},${z}), зафарбуй у ${CNAMES[c]||'колір'}.`,
+    hint:'Виконуй по кроках: фігура → позиція → колір.',
+    type:'combined',target:{shape:s.id,px:x,py:y,pz:z,color:c}}}},
+  {cat:'transform',catLabel:'Комбіноване',g(){const s=rnd(SHAPES),sc=rnd([1.5,2,2.5]),ry=rnd([45,90,135]);return{
+    q:`Обери «${s.label}», масштабуй до ${sc}, оберни по Y на ${ry}°.`,
+    hint:'Фігура → масштаб X=Y=Z → повзунок Y обертання.',
+    type:'combined2',target:{shape:s.id,sx:sc,sy:sc,sz:sc,ry}}}},
+];
+
+function buildExercises(){
+  const pool=TMPL.map(t=>{const g=t.g();return{cat:t.cat,catLabel:t.catLabel,...g};});
+  while(pool.length<TOTAL){const t=rnd(TMPL);const g=t.g();pool.push({cat:t.cat,catLabel:t.catLabel,...g});}
+  pool.sort(()=>Math.random()-0.5);
+  return pool.slice(0,TOTAL).map((e,i)=>({idx:i,...e}));
+}
+
+// ═══════════════════════════════════════════
+//  THREE — HERO
+// ═══════════════════════════════════════════
+function initHero(){
+  const cv=document.getElementById('hero-canvas');
+  heroScene=new THREE.Scene();
+  heroCamera=new THREE.PerspectiveCamera(60,cv.offsetWidth/cv.offsetHeight,.1,100);
+  heroCamera.position.set(4,3,5);heroCamera.lookAt(0,0,0);
+  heroRenderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+  heroRenderer.setSize(cv.offsetWidth,cv.offsetHeight,false);
+  heroRenderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  heroScene.add(new THREE.GridHelper(8,8,'#2a3050','#1e2438'));
+  heroScene.add(new THREE.AxesHelper(4));
+  const dl=new THREE.DirectionalLight(0xffffff,1.2);dl.position.set(5,8,5);heroScene.add(dl);
+  heroScene.add(new THREE.AmbientLight(0x404070,.8));
+  [{g:new THREE.BoxGeometry(1,1,1),p:[0,.5,0],c:0x5b8dee},
+   {g:new THREE.SphereGeometry(.5,24,24),p:[2,.5,1],c:0xe85d8a},
+   {g:new THREE.ConeGeometry(.5,1.2,24),p:[-2,.6,-1],c:0x4ecdc4},
+   {g:new THREE.TorusGeometry(.45,.15,12,36),p:[1,.9,-2],c:0xf7c948}
+  ].forEach(x=>{
+    const m=new THREE.Mesh(x.g,new THREE.MeshStandardMaterial({color:x.c,roughness:.4,metalness:.3}));
+    m.position.set(...x.p);heroScene.add(m);
+  });
+  let t=0;(function loop(){heroAnimId=requestAnimationFrame(loop);t+=.008;
+    heroCamera.position.x=Math.sin(t)*6;heroCamera.position.z=Math.cos(t)*6;
+    heroCamera.position.y=3+Math.sin(t*.5);heroCamera.lookAt(0,.5,0);
+    heroRenderer.render(heroScene,heroCamera);})();
+}
+
+// ═══════════════════════════════════════════
+//  THREE — MAIN
+// ═══════════════════════════════════════════
+function initMain(){
+  const cv=document.getElementById('main-canvas');
+  scene=new THREE.Scene();scene.background=new THREE.Color(0x090b14);
+  camera=new THREE.PerspectiveCamera(60,1,.1,200);
+  renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+  renderer.shadowMap.enabled=true;
+  resizeMain();
+  const dl=new THREE.DirectionalLight(0xffffff,1.2);dl.position.set(5,10,5);dl.castShadow=true;scene.add(dl);
+  scene.add(new THREE.AmbientLight(0x5560aa,.8));
+  const pl=new THREE.PointLight(0x5b8dee,.6,20);pl.position.set(-3,5,-3);scene.add(pl);
+  gridHelper=new THREE.GridHelper(20,20,0x2a3050,0x1e2438);scene.add(gridHelper);
+  axesHelper=new THREE.AxesHelper(6);scene.add(axesHelper);
+  updateCam();spawnMesh();
+  // mouse
+  cv.addEventListener('mousedown',e=>{isDrag=true;isRight=e.button===2;prevM={x:e.clientX,y:e.clientY};});
+  window.addEventListener('mouseup',()=>isDrag=false);
+  cv.addEventListener('contextmenu',e=>e.preventDefault());
+  window.addEventListener('mousemove',e=>{
+    if(!isDrag)return;
+    const dx=(e.clientX-prevM.x)*.005,dy=(e.clientY-prevM.y)*.005;
+    if(isRight){camTarget.x-=Math.cos(camTheta)*dx*camRadius*.5;camTarget.z-=Math.sin(camTheta)*dx*camRadius*.5;camTarget.y+=dy*camRadius*.3;}
+    else{camTheta-=dx;camPhi=Math.max(.08,Math.min(Math.PI/2-.05,camPhi-dy));}
+    updateCam();prevM={x:e.clientX,y:e.clientY};
+  });
+  cv.addEventListener('wheel',e=>{camRadius=Math.max(3,Math.min(30,camRadius+e.deltaY*.02));updateCam();},{passive:true});
+  // touch
+  let lt=null,ld=0;
+  cv.addEventListener('touchstart',e=>{
+    if(e.touches.length===1)lt={x:e.touches[0].clientX,y:e.touches[0].clientY};
+    if(e.touches.length===2)ld=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    e.preventDefault();
+  },{passive:false});
+  cv.addEventListener('touchmove',e=>{
+    if(e.touches.length===1&&lt){const dx=(e.touches[0].clientX-lt.x)*.007,dy=(e.touches[0].clientY-lt.y)*.007;
+      camTheta-=dx;camPhi=Math.max(.08,Math.min(Math.PI/2-.05,camPhi-dy));updateCam();lt={x:e.touches[0].clientX,y:e.touches[0].clientY};}
+    if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      camRadius=Math.max(3,Math.min(30,camRadius-(d-ld)*.04));updateCam();ld=d;}
+    e.preventDefault();
+  },{passive:false});
+  window.addEventListener('resize',resizeMain);
+  (function loop(){animId=requestAnimationFrame(loop);renderer.render(scene,camera);})();
+}
+
+function updateCam(){
+  if(!camera)return;
+  camera.position.x=camTarget.x+camRadius*Math.sin(camPhi)*Math.sin(camTheta);
+  camera.position.y=camTarget.y+camRadius*Math.cos(camPhi);
+  camera.position.z=camTarget.z+camRadius*Math.sin(camPhi)*Math.cos(camTheta);
+  camera.lookAt(camTarget);
+}
+function resizeMain(){
+  if(!renderer)return;
+  const w=document.getElementById('main-canvas');
+  const p=w.parentElement;
+  const W=p.clientWidth,H=p.clientHeight;
+  if(W<1||H<1)return;
+  renderer.setSize(W,H,false);
+  camera.aspect=W/H;camera.updateProjectionMatrix();
+}
+
+function spawnMesh(){
+  if(mainMesh){scene.remove(mainMesh);mainMesh.geometry.dispose();mainMesh.material.dispose();}
+  const shp=SHAPES.find(x=>x.id===S.shape)||SHAPES[0];
+  const mat=new THREE.MeshStandardMaterial({color:S.color,roughness:.35,metalness:.3,wireframe:S['tog-wire']});
+  mainMesh=new THREE.Mesh(shp.make(),mat);mainMesh.castShadow=true;
+  mainMesh.position.set(S['pos-x'],S['pos-y'],S['pos-z']);
+  mainMesh.scale.set(S['sc-x'],S['sc-y'],S['sc-z']);
+  mainMesh.rotation.set(THREE.MathUtils.degToRad(S['rot-x']),THREE.MathUtils.degToRad(S['rot-y']),THREE.MathUtils.degToRad(S['rot-z']));
+  scene.add(mainMesh);
+}
+
+// ═══════════════════════════════════════════
+//  CONTROLS — populate static shape/color grids, wire all events
+// ═══════════════════════════════════════════
+let ctrlsWired=false;
+function wireControls(){
+  // Populate shape grids (desktop + mobile)
+  ['shape-grid-ctrl','shape-grid-ctrl-m'].forEach(id=>{
+    const g=document.getElementById(id);if(!g)return;
+    g.innerHTML=SHAPES.map(s=>`<button class="shape-btn" data-sid="${s.id}"><span class="si">${s.icon}</span><span>${s.label}</span></button>`).join('');
+  });
+  // Populate colour palettes
+  ['color-pal-ctrl','color-pal-ctrl-m'].forEach(id=>{
+    const p=document.getElementById(id);if(!p)return;
+    p.innerHTML=COLORS.map(c=>`<div class="cdot" data-color="${c}" style="background:${c}" title="${CNAMES[c]||c}"></div>`).join('');
+  });
+
+  syncUI();
+  if(ctrlsWired)return;ctrlsWired=true;
+
+  // ── Desktop tab switching ──
+  document.querySelectorAll('.tab-btn[data-tab]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const t=btn.dataset.tab;
+      document.querySelectorAll('.tab-btn[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));
+      document.querySelectorAll('[data-pane]').forEach(p=>p.classList.toggle('active',p.dataset.pane===t));
+    });
+  });
+  // ── Mobile tab switching ──
+  document.querySelectorAll('.tab-btn[data-tab-m]').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const t=btn.dataset.tabM;
+      document.querySelectorAll('.tab-btn[data-tab-m]').forEach(b=>b.classList.toggle('active',b.dataset.tabM===t));
+      document.querySelectorAll('[data-pane-m]').forEach(p=>p.classList.toggle('active',p.dataset.paneM===t));
+    });
+  });
+
+  // ── Sliders ──
+  document.addEventListener('input',e=>{
+    const k=e.target.dataset.k;
+    if(!k||(!k.startsWith('pos')&&!k.startsWith('sc')&&!k.startsWith('rot')))return;
+    S[k]=parseFloat(e.target.value);
+    document.querySelectorAll(`[data-k="${k}"]`).forEach(el=>{if(el!==e.target)el.value=S[k];});
+    updateSV(k);
+    applyTransform();
+  });
+  // ── Toggles ──
+  document.addEventListener('change',e=>{
+    const k=e.target.dataset.k;if(!k||!k.startsWith('tog'))return;
+    S[k]=e.target.checked;
+    document.querySelectorAll(`[data-k="${k}"]`).forEach(el=>{if(el!==e.target)el.checked=S[k];});
+    applyToggles();
+  });
+  // ── Clicks: shape buttons, colour dots, drawer close ──
+  document.addEventListener('click',e=>{
+    const sb=e.target.closest('.shape-btn');
+    if(sb){S.shape=sb.dataset.sid;
+      document.querySelectorAll('.shape-btn').forEach(b=>b.classList.toggle('selected',b.dataset.sid===S.shape));
+      spawnMesh();return;}
+    const cd=e.target.closest('.cdot');
+    if(cd){S.color=cd.dataset.color;
+      document.querySelectorAll('.cdot').forEach(d=>d.classList.toggle('selected',d.dataset.color===S.color));
+      if(mainMesh)mainMesh.material.color.set(S.color);return;}
+    const dc=e.target.closest('[data-close]');
+    if(dc)closeDrawers();
+  });
+}
+
+function syncUI(){
+  ['pos-x','pos-y','pos-z','sc-x','sc-y','sc-z','rot-x','rot-y','rot-z'].forEach(k=>{
+    document.querySelectorAll(`[data-k="${k}"]`).forEach(el=>el.value=S[k]);
+    updateSV(k);
+  });
+  ['tog-grid','tog-axes','tog-wire'].forEach(k=>{
+    document.querySelectorAll(`[data-k="${k}"]`).forEach(el=>el.checked=S[k]);
+  });
+  document.querySelectorAll('.shape-btn').forEach(b=>b.classList.toggle('selected',b.dataset.sid===S.shape));
+  document.querySelectorAll('.cdot').forEach(d=>d.classList.toggle('selected',d.dataset.color===S.color));
+}
+
+function updateSV(k){
+  let t=S[k];
+  if(k.startsWith('rot'))t=t+'°';
+  else if(k.startsWith('sc'))t=parseFloat(t).toFixed(1);
+  document.querySelectorAll(`[data-sv="${k}"]`).forEach(el=>el.textContent=t);
+}
+
+function applyTransform(){
+  if(!mainMesh)return;
+  mainMesh.position.set(S['pos-x'],S['pos-y'],S['pos-z']);
+  mainMesh.scale.set(S['sc-x'],S['sc-y'],S['sc-z']);
+  mainMesh.rotation.set(
+    THREE.MathUtils.degToRad(S['rot-x']),
+    THREE.MathUtils.degToRad(S['rot-y']),
+    THREE.MathUtils.degToRad(S['rot-z'])
+  );
+}
+
+function applyToggles(){
+  if(gridHelper)gridHelper.visible=S['tog-grid'];
+  if(axesHelper)axesHelper.visible=S['tog-axes'];
+  if(mainMesh)mainMesh.material.wireframe=S['tog-wire'];
+}
+
+function resetState(){
+  Object.assign(S,{
+    'pos-x':0,'pos-y':0,'pos-z':0,
+    'sc-x':1,'sc-y':1,'sc-z':1,
+    'rot-x':0,'rot-y':0,'rot-z':0,
+    'tog-grid':true,'tog-axes':true,'tog-wire':false,
+    shape:'box',color:'#5b8dee'
+  });
+  syncUI();
+  spawnMesh();
+  applyToggles();
+}
+
+// ═══════════════════════════════════════════
+//  LOAD EXERCISE
+// ═══════════════════════════════════════════
+function loadEx(idx){
+  currentIdx=idx;answered=false;
+  const ex=exercises[idx];
+  document.getElementById('ex-num-tag').textContent=`Вправа ${idx+1} з ${TOTAL}`;
+  const cb=document.getElementById('cat-badge');
+  cb.textContent=ex.catLabel;
+  cb.className='cat-badge '+({grid:'cat-grid',shape:'cat-shape',transform:'cat-transform',material:'cat-material'}[ex.cat]||'cat-grid');
+  document.getElementById('ex-question').textContent=ex.q;
+  document.getElementById('ex-hint-txt').textContent=ex.hint;
+  const fb=document.getElementById('fb-msg');fb.className='fb-msg';fb.textContent='';
+  document.getElementById('btn-next').classList.remove('show');
+  resetState();
+  highlightItem(idx);
+}
+
+// ═══════════════════════════════════════════
+//  CHECK — FIXED: wrong answers NEVER count as done
+// ═══════════════════════════════════════════
+function checkEx(){
+  if(answered)return; // already correct, nothing to do
+  const ex=exercises[currentIdx];
+  const t=ex.target;
+  const TOL=0.26,ATOL=6;
+  let ok=false,msg='';
+
+  switch(ex.type){
+    case 'grid':
+      ok=S['tog-grid']===t.v;
+      msg=ok?'✓ Сітку налаштовано правильно!':`✗ Сітка має бути ${t.v?'увімкнена':'вимкнена'}.`;
+      break;
+    case 'axes':
+      ok=S['tog-axes']===t.v;
+      msg=ok?'✓ Осі налаштовано правильно!':`✗ Осі мають бути ${t.v?'увімкнені':'вимкнені'}.`;
+      break;
+    case 'wire':
+      ok=S['tog-wire']===t.v;
+      msg=ok?'✓ Каркасний режим налаштовано!':`✗ Каркас має бути ${t.v?'увімкнений':'вимкнений'}.`;
+      break;
+    case 'shape':
+      ok=S.shape===t.shape;
+      msg=ok?'✓ Правильна фігура!':`✗ Потрібна фігура: ${shapeLabel(t.shape)}.`;
+      break;
+    case 'position':{
+      const ex=[];
+      if(Math.abs(S['pos-x']-t.px)>TOL)ex.push(`X=${t.px} (зараз ${S['pos-x']})`);
+      if(Math.abs(S['pos-y']-t.py)>TOL)ex.push(`Y=${t.py} (зараз ${S['pos-y']})`);
+      if(Math.abs(S['pos-z']-t.pz)>TOL)ex.push(`Z=${t.pz} (зараз ${S['pos-z']})`);
+      ok=ex.length===0;
+      msg=ok?'✓ Позицію встановлено вірно!':'✗ Має бути: '+ex.join('; ')+'.';
+      break;
+    }
+    case 'pos1':{
+      const k='pos-'+t.axis.toLowerCase();
+      ok=Math.abs(S[k]-t.val)<=TOL;
+      msg=ok?`✓ Ось ${t.axis} правильна!`:`✗ Ось ${t.axis}: потрібно ${t.val}, зараз ${S[k]}.`;
+      break;
+    }
+    case 'scale':{
+      const ex=[];
+      if(Math.abs(S['sc-x']-t.sx)>TOL)ex.push(`X=${t.sx}`);
+      if(Math.abs(S['sc-y']-t.sy)>TOL)ex.push(`Y=${t.sy}`);
+      if(Math.abs(S['sc-z']-t.sz)>TOL)ex.push(`Z=${t.sz}`);
+      ok=ex.length===0;
+      msg=ok?'✓ Масштаб правильний!':'✗ Має бути: '+ex.join('; ')+'.';
+      break;
+    }
+    case 'rot1':{
+      const k='rot-'+t.axis.toLowerCase();
+      ok=Math.abs(S[k]-t.deg)<=ATOL;
+      msg=ok?`✓ Обертання ${t.axis} правильне!`:`✗ Ось ${t.axis}: потрібно ${t.deg}°, зараз ${S[k]}°.`;
+      break;
+    }
+    case 'rot3':{
+      const ex=[];
+      if(Math.abs(S['rot-x']-(t.rx||0))>ATOL)ex.push(`X=${t.rx||0}°`);
+      if(Math.abs(S['rot-y']-(t.ry||0))>ATOL)ex.push(`Y=${t.ry||0}°`);
+      if(Math.abs(S['rot-z']-(t.rz||0))>ATOL)ex.push(`Z=${t.rz||0}°`);
+      ok=ex.length===0;
+      msg=ok?'✓ Обертання правильне!':'✗ Має бути: '+ex.join(', ')+'.';
+      break;
+    }
+    case 'color':
+      ok=S.color===t.color;
+      msg=ok?'✓ Колір правильний!':'✗ Оберіть правильний колір з палітри.';
+      break;
+    case 'combined':{
+      const ex=[];
+      if(S.shape!==t.shape)ex.push(`фігура: ${shapeLabel(t.shape)}`);
+      if(Math.abs(S['pos-x']-t.px)>TOL||Math.abs(S['pos-y']-t.py)>TOL||Math.abs(S['pos-z']-t.pz)>TOL)
+        ex.push(`позиція: (${t.px},${t.py},${t.pz})`);
+      if(S.color!==t.color)ex.push(`колір: ${CNAMES[t.color]||t.color}`);
+      ok=ex.length===0;
+      msg=ok?'✓ Все виконано правильно!':'✗ Виправ: '+ex.join('; ')+'.';
+      break;
+    }
+    case 'combined2':{
+      const ex=[];
+      if(S.shape!==t.shape)ex.push(`фігура: ${shapeLabel(t.shape)}`);
+      if(Math.abs(S['sc-x']-t.sx)>TOL||Math.abs(S['sc-y']-t.sy)>TOL||Math.abs(S['sc-z']-t.sz)>TOL)
+        ex.push(`масштаб: ${t.sx}`);
+      if(Math.abs(S['rot-y']-(t.ry||0))>ATOL)ex.push(`обертання Y: ${t.ry}°`);
+      ok=ex.length===0;
+      msg=ok?'✓ Чудово виконано!':'✗ Виправ: '+ex.join('; ')+'.';
+      break;
+    }
+  }
+
+  const fb=document.getElementById('fb-msg');
+  fb.textContent=msg;fb.className='fb-msg '+(ok?'ok':'err');
+
+  if(ok){
+    // ✅ ONLY correct submissions become 'correct' in results
+    answered=true;
+    results[currentIdx]='correct';
+    updateItem(currentIdx);
+    updateProg();
+    document.getElementById('btn-next').classList.add('show');
+    // show results button when all 15 answered correctly
+    const corrCount=Object.values(results).filter(r=>r==='correct').length;
+    if(corrCount>=TOTAL)document.getElementById('btn-res-desk').style.display='block';
+  }
+  // ❌ Wrong answers: do NOT touch results[currentIdx] — leave as undefined (unanswered)
+  // This means wrong answers don't count as done at all
+}
+
+// ═══════════════════════════════════════════
+//  SIDEBAR & PROGRESS
+// ═══════════════════════════════════════════
+function buildList(cid){
+  const c=document.getElementById(cid);if(!c)return;c.innerHTML='';
+  exercises.forEach((ex,i)=>{
+    const d=document.createElement('div');d.className='ex-item';d.dataset.idx=i;
+    d.innerHTML=`<div class="ex-num">${i+1}</div>
+      <div class="ex-info">
+        <div class="ex-ititle">${ex.q.substring(0,36)}${ex.q.length>36?'…':''}</div>
+        <div class="ex-itype">${ex.catLabel}</div>
+      </div><div class="ex-ist"></div>`;
+    d.addEventListener('click',()=>{closeDrawers();loadEx(i);});
+    c.appendChild(d);
+  });
+  highlightItem(currentIdx);
+}
+
+function highlightItem(idx){
+  ['ex-list-d','ex-list-m'].forEach(cid=>{
+    document.querySelectorAll(`#${cid} .ex-item`).forEach((el,i)=>{
+      el.classList.toggle('active',i===idx);
+    });
+  });
+}
+
+function updateItem(idx){
+  const r=results[idx];
+  ['ex-list-d','ex-list-m'].forEach(cid=>{
+    const item=document.querySelector(`#${cid} .ex-item[data-idx="${idx}"]`);
+    if(!item)return;
+    const num=item.querySelector('.ex-num');
+    const ist=item.querySelector('.ex-ist');
+    item.classList.remove('done','xfail');
+    if(r==='correct'){item.classList.add('done');num.textContent='✓';ist.textContent='✅';}
+  });
+}
+
+function updateProg(){
+  const correct=Object.values(results).filter(r=>r==='correct').length;
+  const done=Object.keys(results).length;
+  document.getElementById('sb-score-txt').textContent=`${correct}/${TOTAL} вірно`;
+  document.getElementById('mob-score').textContent=`${correct}/${TOTAL}`;
+  const pct=Math.round(correct/TOTAL*100);
+  document.getElementById('prog-fill').style.width=pct+'%';
+  document.getElementById('prog-pct').textContent=pct+'%';
+}
+
+// ═══════════════════════════════════════════
+//  RESULTS
+// ═══════════════════════════════════════════
+function showResults(){
+  cancelAnimationFrame(animId);
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-results').classList.add('active');
+  const correct=Object.values(results).filter(r=>r==='correct').length;
+  const wrong=Object.values(results).filter(r=>r==='wrong').length;
+  const skipped=TOTAL-Object.keys(results).length;
+  const pct=Math.round(correct/TOTAL*100);
+  document.getElementById('res-student').textContent=`Учень: ${studentName}`;
+  document.getElementById('res-ok').textContent=correct;
+  document.getElementById('res-fail').textContent=wrong;
+  document.getElementById('res-skip').textContent=skipped;
+  document.getElementById('res-pct').textContent=pct+'%';
+  document.getElementById('score-arc').style.strokeDashoffset=276.46*(1-pct/100);
+  const gb=document.getElementById('res-grade');let grade,stars;
+  if(pct>=90){grade='Відмінно! 🎉';stars='⭐⭐⭐';gb.className='grade-badge grade-A';}
+  else if(pct>=70){grade='Добре! 👍';stars='⭐⭐';gb.className='grade-badge grade-B';}
+  else if(pct>=50){grade='Непогано! 💪';stars='⭐';gb.className='grade-badge grade-C';}
+  else{grade='Спробуй ще раз!';stars='🔄';gb.className='grade-badge grade-D';}
+  gb.textContent=grade;document.getElementById('res-stars').textContent=stars;
+  const sl=document.getElementById('ex-sum-list');sl.innerHTML='';
+  exercises.forEach((ex,i)=>{
+    const r=results[i];const d=document.createElement('div');
+    d.className='ex-sum-item '+(r==='correct'?'ok':'fail');
+    d.innerHTML=`<span style="flex-shrink:0">${r==='correct'?'✅':'❌'}</span><span>${i+1}. ${ex.q.substring(0,48)}${ex.q.length>48?'…':''}</span>`;
+    sl.appendChild(d);
+  });
+}
+
+// ═══════════════════════════════════════════
+//  DRAWERS
+// ═══════════════════════════════════════════
+function openDrawer(ovId,drId){
+  document.getElementById(ovId).classList.add('open');
+  document.getElementById(drId).classList.add('open');
+}
+function closeDrawers(){
+  document.querySelectorAll('.drawer-overlay').forEach(o=>o.classList.remove('open'));
+  document.querySelectorAll('.drawer').forEach(d=>d.classList.remove('open'));
+}
+
+// ═══════════════════════════════════════════
+//  START APP
+// ═══════════════════════════════════════════
+function startApp(){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen-app').classList.add('active');
+  if(!renderer)initMain();else{setTimeout(resizeMain,50);}
+  exercises=buildExercises();results={};currentIdx=0;answered=false;
+  document.getElementById('sb-avatar').textContent=studentName.charAt(0).toUpperCase()||'У';
+  document.getElementById('sb-name').textContent=studentName||'Учень';
+  document.getElementById('btn-res-desk').style.display='none';
+  wireControls();
+  buildList('ex-list-d');
+  buildList('ex-list-m');
+  updateProg();
+  loadEx(0);
+  // resize after layout settles
+  setTimeout(resizeMain,100);
+}
+
+// ═══════════════════════════════════════════
+//  EVENTS
+// ═══════════════════════════════════════════
+document.addEventListener('DOMContentLoaded',()=>{
+  initHero();
+  document.getElementById('btn-start').addEventListener('click',()=>{
+    studentName=document.getElementById('name-inp').value.trim()||'Учень';
+    cancelAnimationFrame(heroAnimId);startApp();
+  });
+  document.getElementById('name-inp').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('btn-start').click();});
+  document.getElementById('btn-check').addEventListener('click',checkEx);
+  document.getElementById('btn-next').addEventListener('click',()=>{
+    if(currentIdx<TOTAL-1)loadEx(currentIdx+1);else showResults();
+  });
+  document.getElementById('btn-reset').addEventListener('click',()=>loadEx(currentIdx));
+  document.getElementById('btn-res-desk').addEventListener('click',showResults);
+  document.getElementById('btn-restart').addEventListener('click',()=>{
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    document.getElementById('screen-welcome').classList.add('active');
+    document.getElementById('name-inp').value='';
+    initHero();
+  });
+  document.getElementById('btn-mob-list').addEventListener('click',()=>openDrawer('ov-list','dr-list'));
+  document.getElementById('btn-mob-ctrl').addEventListener('click',()=>openDrawer('ov-ctrl','dr-ctrl'));
+  ['ov-list','ov-ctrl'].forEach(id=>{
+    document.getElementById(id).addEventListener('click',e=>{if(e.target===document.getElementById(id))closeDrawers();});
+  });
+  window.addEventListener('resize',()=>{if(renderer)resizeMain();});
+});
+</script>
+</body>
+</html>
